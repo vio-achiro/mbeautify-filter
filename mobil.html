@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Before / After Comparison — Mobile</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    background: #1a1a1a;
+    font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
+    /* blocăm scroll/zoom involuntar în timpul drag-ului pe bară */
+    overscroll-behavior: none;
+  }
+  body {
+    min-height: 100vh;
+    padding: 20px 10px 40px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 32px;
+  }
+
+  .block { width: 100%; max-width: 680px; }
+
+  .title {
+    color: #eee;
+    font-size: 15px;
+    font-weight: 600;
+    text-align: center;
+    margin-bottom: 10px;
+  }
+
+  .slider-wrap {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 1080 / 1920;   /* vertical 9:16 format */
+    overflow: hidden;
+    border-radius: 10px;
+    box-shadow: 0 8px 30px rgba(0,0,0,0.4);
+    background: #000;
+    /* CRITICAL for mobile: stops page scroll while dragging the bar */
+    touch-action: none;
+  }
+
+  .layer-after {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .layer-after video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  .layer-before {
+    position: absolute;
+    inset: 0;
+    width: 50%;
+    height: 100%;
+    overflow: hidden;
+  }
+  .layer-before-inner {
+    position: absolute;
+    inset: 0;
+    height: 100%;
+  }
+  .layer-before-inner video {
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    max-width: none;
+  }
+
+  .handle {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    width: 3px;
+    background: #ffffff;
+    transform: translateX(-50%);
+    z-index: 10;
+    touch-action: none;
+  }
+  .handle-knob {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: #ffffff;
+    transform: translate(-50%, -50%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.3);
+  }
+  .handle-knob svg { width: 22px; height: 22px; }
+
+  .label {
+    position: absolute;
+    top: 14px;
+    padding: 4px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #fff;
+    background: rgba(0,0,0,0.5);
+    border-radius: 4px;
+    letter-spacing: 0.02em;
+    pointer-events: none;
+    z-index: 5;
+  }
+  .label-before { left: 12px; }
+  .label-after { right: 12px; }
+
+  .hint {
+    color: #999;
+    font-size: 12px;
+    text-align: center;
+    margin-top: 10px;
+  }
+</style>
+</head>
+<body>
+
+<div id="app"></div>
+
+<script>
+  /* ============================================================
+     CONFIGURE HERE your vertical (9:16) video pairs.
+     Put the video files in the same folder as this HTML file.
+     ============================================================ */
+  const PAIRS = [
+    { title: "Bee", before: "before1-mobile.mp4", after: "after1-mobile.mp4" },
+    { title: "Tomato", before: "before2-mobile.mp4", after: "after2-mobile.mp4" },
+    { title: "Sheep", before: "before3-mobile.mp4", after: "after3-mobile.mp4" },
+  ];
+
+  const app = document.getElementById('app');
+
+  PAIRS.forEach((pair, i) => {
+    const block = document.createElement('div');
+    block.className = 'block';
+    block.innerHTML = `
+      ${pair.title ? `<div class="title">${pair.title}</div>` : ''}
+      <div class="slider-wrap" id="wrap-${i}">
+        <div class="layer-after">
+          <video src="${pair.after}" autoplay muted loop playsinline preload="auto"></video>
+        </div>
+        <div class="layer-before" id="before-${i}">
+          <div class="layer-before-inner" id="inner-${i}">
+            <video src="${pair.before}" autoplay muted loop playsinline preload="auto"></video>
+          </div>
+        </div>
+        <div class="label label-before">BEFORE</div>
+        <div class="label label-after">AFTER</div>
+        <div class="handle" id="handle-${i}">
+          <div class="handle-knob">
+            <svg viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="15 18 9 12 15 6"></polyline>
+              <polyline points="9 18 15 12 9 6" transform="translate(6,0)"></polyline>
+            </svg>
+          </div>
+        </div>
+      </div>
+      <p class="hint">Drag the white bar left-right to compare</p>
+    `;
+    app.appendChild(block);
+
+    const wrap = block.querySelector(`#wrap-${i}`);
+    const layerBefore = block.querySelector(`#before-${i}`);
+    const inner = block.querySelector(`#inner-${i}`);
+    const handle = block.querySelector(`#handle-${i}`);
+    let dragging = false;
+
+    function resizeInner() {
+      const w = wrap.getBoundingClientRect().width;
+      inner.style.width = w + 'px';
+      const vid = inner.querySelector('video');
+      if (vid) vid.style.width = w + 'px';
+    }
+
+    function setPosition(clientX) {
+      const rect = wrap.getBoundingClientRect();
+      let pct = ((clientX - rect.left) / rect.width) * 100;
+      pct = Math.max(0, Math.min(100, pct));
+      layerBefore.style.width = pct + '%';
+      handle.style.left = pct + '%';
+    }
+
+    // pointerdown on the bar OR anywhere in the frame, so it's easy to grab on phones
+    function startDrag(e) {
+      dragging = true;
+      wrap.setPointerCapture(e.pointerId);
+      setPosition(e.clientX);
+      e.preventDefault();
+    }
+
+    wrap.addEventListener('pointerdown', startDrag);
+    window.addEventListener('pointerup', () => dragging = false);
+    window.addEventListener('pointercancel', () => dragging = false);
+    wrap.addEventListener('pointermove', (e) => {
+      if (dragging) {
+        setPosition(e.clientX);
+        e.preventDefault();
+      }
+    });
+    window.addEventListener('resize', resizeInner);
+    resizeInner();
+  });
+</script>
+
+</body>
+</html>
